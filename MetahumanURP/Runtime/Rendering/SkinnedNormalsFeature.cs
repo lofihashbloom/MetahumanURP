@@ -16,7 +16,8 @@ namespace MetaHuman.Rendering
         public ComputeShader computeShader;
         RecomputePass pass;
 
-        public override void Create() => pass = new RecomputePass();
+        // Create runs again on every inspector edit: release the previous pass's vertex buffer handles before replacing it.
+        public override void Create() { pass?.ReleaseHandles(); pass = new RecomputePass(); }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {

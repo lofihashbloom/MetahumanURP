@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using MetaHuman.Rendering;
 using NUnit.Framework;
 using UnityEngine;
@@ -155,6 +156,31 @@ namespace MetaHuman.Tests
                 Assert.That(Vector3.Angle(gt, ct[v]), Is.LessThan(.05f), "tangent " + v);
                 Assert.AreEqual(1, result[10 * v + 9], "tangent sign untouched");
                 Assert.AreEqual(folded[v].x, result[10 * v], "positions untouched");
+            }
+        }
+
+        // URP calls Create again on an inspector edit (OnValidate) without Dispose. The handles the last recording took
+        // from SkinnedMeshRenderer.GetVertexBuffer must be released then: a dropped handle is only finalised, with a
+        // warning, and its native wrapper leaks.
+        [Test] public void RecreatingTheFeatureReleasesTheLastRecordingsBufferHandles()
+        {
+            if (!SystemInfo.supportsComputeShaders) Assert.Ignore("no compute shaders");
+            var feature = ScriptableObject.CreateInstance<SkinnedNormalsFeature>(); created.Add(feature);
+            feature.Create();
+            const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+            var pass = typeof(SkinnedNormalsFeature).GetField("pass", Private).GetValue(feature);
+            var handles = (List<GraphicsBuffer>)pass.GetType().GetField("handles", Private).GetValue(pass);
+            var handle = new GraphicsBuffer(GraphicsBuffer.Target.Raw, 1, 4);
+            try
+            {
+                handles.Add(handle);
+                feature.Create();
+                Assert.IsFalse(handle.IsValid(), "the previous pass's handle is released");
+            }
+            finally
+            {
+                if (handle.IsValid()) handle.Dispose();
+                feature.Dispose();
             }
         }
     }
