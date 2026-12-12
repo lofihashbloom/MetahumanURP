@@ -354,6 +354,41 @@ namespace MetaHuman.Tests
             Assert.That(volume.FullMarchFraction, Is.GreaterThan(fraction));
         }
 
+        static bool EmptyTextureExists() => System.Linq.Enumerable.Any(Resources.FindObjectsOfTypeAll<Texture3D>(), t => t.name == "Groom shadow empty");
+
+        [Test] public void AssemblyReloadDestroysTheBuiltTexturesOfEnabledAndDisabledVolumes()
+        {
+            var volumes = new GroomShadowVolume[2]; var densities = new Texture3D[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var head = Own(new GameObject("Head " + i));
+                var strandObject = new GameObject("Strands"); strandObject.transform.SetParent(head.transform, false);
+                strandObject.AddComponent<MeshFilter>().sharedMesh = Ribbon(new[] { Line(Vector3.zero, new Vector3(0, .1f, 0), 8) }, .001f);
+                strandObject.AddComponent<MeshRenderer>().sharedMaterial = Own(new Material(Shader.Find("MetaHuman/URP/GroomStrands")));
+                var sun = NewLight("Sun " + i, LightType.Directional, Vector3.zero, 1);
+                volumes[i] = head.AddComponent<GroomShadowVolume>();
+                volumes[i].lights = new[] { sun };
+                densities[i] = volumes[i].Density;
+                Assert.IsNotNull(densities[i]);
+            }
+            volumes[0].Prepare(new List<GroomShadowVolume.Dispatch>());
+            Assert.IsTrue(EmptyTextureExists());
+            volumes[1].enabled = false;   // OnDisable keeps the density, so only the registry can still reach it
+            Assert.AreSame(densities[1], volumes[1].Density);
+
+            GroomShadowVolume.ReleaseAllForAssemblyReload();
+            for (int i = 0; i < 2; i++) { Assert.IsFalse(densities[i], "density " + i); Assert.IsNull(volumes[i].Density); }
+            Assert.IsFalse(EmptyTextureExists());
+
+            volumes[1].enabled = true;
+            Assert.IsNotNull(volumes[1].Density);
+            Assert.AreNotSame(densities[1], volumes[1].Density);
+            volumes[0].enabled = false; volumes[0].enabled = true;
+            Assert.IsNotNull(volumes[0].Density);
+            volumes[0].Prepare(new List<GroomShadowVolume.Dispatch>());
+            Assert.IsTrue(EmptyTextureExists(), "bound again on the next frame");
+        }
+
         [Test] public void VolumeBindsRenderersAndRedispatchesOnlyWhenALightMovesRelativeToIt()
         {
             var head = Own(new GameObject("Head"));

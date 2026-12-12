@@ -118,6 +118,7 @@ namespace MetaHuman.Groom
             };
             built.SetPixelData(half, 0);
             built.Apply(false, true);
+            Track(this, true);
             var coarse = BuildCoarse(grid, out coarseCells);
             half = new ushort[coarse.Length];
             for (int i = 0; i < half.Length; i++) half[i] = Mathf.FloatToHalf(coarse[i]);
@@ -149,7 +150,38 @@ namespace MetaHuman.Groom
             foreach (var texture in new[] { built, builtCoarse, builtMask })
                 if (texture) { if (Application.isPlaying) Destroy(texture); else DestroyImmediate(texture); }
             built = builtCoarse = builtMask = null;
+            Track(this, false);
         }
+
+        // Volumes that own built textures. A domain reload clears the NonSerialized fields but not the native textures,
+        // and OnDisable keeps them on purpose, so the editor frees them of every such volume before the reload.
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        static void Track(GroomShadowVolume volume, bool owns)
+        {
+#if UNITY_EDITOR
+            if (owns) owners.Add(volume); else owners.Remove(volume);
+#endif
+        }
+
+#if UNITY_EDITOR
+        static readonly HashSet<GroomShadowVolume> owners = new HashSet<GroomShadowVolume>();
+
+        [UnityEditor.InitializeOnLoadMethod]
+        static void ReleaseBeforeAssemblyReload()
+        {
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= ReleaseAllForAssemblyReload;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += ReleaseAllForAssemblyReload;
+        }
+
+        /// <summary>Destroys the built textures of every volume that owns some, enabled or not, and the shared empty texture. A volume rebuilds on its next enable.</summary>
+        internal static void ReleaseAllForAssemblyReload()
+        {
+            foreach (var volume in new List<GroomShadowVolume>(owners)) volume.DestroyBuilt();
+            owners.Clear();
+            if (empty) { if (Application.isPlaying) Destroy(empty); else DestroyImmediate(empty); }
+            empty = null;
+        }
+#endif
 
         public static Renderer[] CollectStrandRenderers(Transform root)
         {
