@@ -173,7 +173,8 @@ half3 MHNormal(MHVaryings input, half faceSign)
 #if defined(MH_EYE)
     if (_EyeFamily > .5) normalTS = lerp(half3(0,0,1), UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, normalUV), 1), _NormalScale);
 #endif
-    normalTS.y *= _NormalGreenSign < 0 ? -1 : 1;
+    half greenSign = _NormalGreenSign < 0 ? -1 : 1;
+    normalTS.y *= greenSign;
 #if defined(MH_SKIN) && defined(MH_ANIMATED_MAPS)
     // Rig-driven wrinkles: default + sum_N (wrinkle_N - default) * mask_N on unpacked tangent normals, with the
     // same UV and green-channel conventions as the main normal map.
@@ -181,17 +182,17 @@ half3 MHNormal(MHVaryings input, half faceSign)
     half3 wrinkle1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal1, sampler_WrinkleNormal1, normalUV), _NormalScale);
     half3 wrinkle2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal2, sampler_WrinkleNormal2, normalUV), _NormalScale);
     half3 wrinkle3 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal3, sampler_WrinkleNormal3, normalUV), _NormalScale);
-    half greenSign = _NormalGreenSign < 0 ? -1 : 1;
     wrinkle1.y *= greenSign; wrinkle2.y *= greenSign; wrinkle3.y *= greenSign;
     normalTS += (wrinkle1 - normalTS) * masks.x + (wrinkle2 - normalTS) * masks.y + (wrinkle3 - normalTS) * masks.z;
 #endif
 #if defined(MH_SKIN)
     half3 weights = saturate(_WrinkleWeights.xyz) * _WrinklesEnabled;
     weights /= max(1, weights.x + weights.y + weights.z);
-    normalTS = normalTS * (1 - weights.x - weights.y - weights.z)
-        + UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal1, sampler_WrinkleNormal1, input.uv), _NormalScale) * weights.x
-        + UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal2, sampler_WrinkleNormal2, input.uv), _NormalScale) * weights.y
-        + UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal3, sampler_WrinkleNormal3, input.uv), _NormalScale) * weights.z;
+    half3 full1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal1, sampler_WrinkleNormal1, normalUV), _NormalScale);
+    half3 full2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal2, sampler_WrinkleNormal2, normalUV), _NormalScale);
+    half3 full3 = UnpackNormalScale(SAMPLE_TEXTURE2D(_WrinkleNormal3, sampler_WrinkleNormal3, normalUV), _NormalScale);
+    full1.y *= greenSign; full2.y *= greenSign; full3.y *= greenSign;
+    normalTS = normalTS * (1 - weights.x - weights.y - weights.z) + full1 * weights.x + full2 * weights.y + full3 * weights.z;
     if (_DetailNormalStrength > 0)
     {
         float2 detailUV = input.uv * _DetailTiling;

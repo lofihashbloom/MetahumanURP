@@ -215,6 +215,31 @@ namespace MetaHuman.Tests
             }
         }
 
+        [Test] public void FullWrinkleNormalsUseTheNormalMapUvAndGreenConvention()
+        {
+            // Wrinkle maps equal to the base normal map must leave the normal unchanged at any weight.
+            var skin = new Material(Shader.Find("MetaHuman/URP/Skin"));
+            var normals = new Texture2D(64, 64, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point };
+            try
+            {
+                var colors = new Color[4096];
+                for (int i = 0; i < colors.Length; i++) colors[i] = i / 64 < 32 ? new Color(.5f, .85f, .85f, 1) : new Color(.5f, .6f, .85f, 1);
+                normals.SetPixels(colors); normals.Apply();
+                skin.SetTexture("_BaseMap", Texture2D.whiteTexture); skin.SetTexture("_BumpMap", normals);
+                for (int n = 1; n <= 3; n++) skin.SetTexture("_WrinkleNormal" + n, normals);
+                skin.SetFloat("_NormalUVFlipY", 1); skin.SetFloat("_NormalGreenSign", -1);
+                skin.SetFloat("_WrinklesEnabled", 1);
+                Quad(skin, Vector3.zero, Vector3.one * .08f);
+                root.GetComponentInChildren<Light>().transform.rotation = Quaternion.Euler(50, 30, 0);
+                skin.SetVector("_WrinkleWeights", Vector4.zero); var baseline = Render();
+                skin.SetVector("_WrinkleWeights", new Vector4(1, 0, 0, 0)); var weighted = Render();
+                float change = 0;
+                for (int i = 0; i < baseline.Length; i++) change = Mathf.Max(change, Mathf.Abs(baseline[i].r - weighted[i].r));
+                Assert.That(change, Is.LessThan(.002f), "A wrinkle map identical to the base normal map must not change the shading.");
+            }
+            finally { Object.DestroyImmediate(skin); Object.DestroyImmediate(normals); }
+        }
+
         [TestCase(0, 1), TestCase(0, 4), TestCase(1, 1), TestCase(1, 4)]
         public void OverlappingSubpixelGroomStrandsAccumulateCoverageAndRespectForegroundDepth(int mode, int samples)
         {
