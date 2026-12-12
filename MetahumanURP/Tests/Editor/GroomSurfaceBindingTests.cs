@@ -95,6 +95,49 @@ namespace MetaHuman.Tests
             }
         }
 
+        // BakeMesh(mesh) without useScale returns vertices that carry the renderer's scale, and the binding's matrices
+        // include that scale already. At rest the two cancel; a bone moving by delta then moved the strands by 1.1 * delta.
+        [Test]
+        public void StrandsMoveWithTheSkinWhenTheCharacterIsScaled()
+        {
+            var root = new GameObject("scaled binding test");
+            var meshes = new Mesh[2];
+            try
+            {
+                root.transform.localScale = Vector3.one * 1.1f;
+                var bone = new GameObject("bone").transform; bone.SetParent(root.transform, false);
+                var skinObject = new GameObject("skin"); skinObject.transform.SetParent(root.transform, false);
+                var skin = skinObject.AddComponent<SkinnedMeshRenderer>();
+                var patch = meshes[0] = new Mesh { vertices = new[] { new Vector3(-.01f, 0, -.01f), new Vector3(.01f, 0, -.01f), new Vector3(.01f, 0, .01f), new Vector3(-.01f, 0, .01f) }, triangles = new[] { 0, 2, 1, 0, 3, 2 } };
+                patch.boneWeights = new[] { new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 } };
+                patch.bindposes = new[] { bone.worldToLocalMatrix * skinObject.transform.localToWorldMatrix };
+                skin.sharedMesh = patch; skin.bones = new[] { bone }; skin.rootBone = bone;
+                var strandObject = new GameObject("strands"); strandObject.transform.SetParent(root.transform, false);
+                var filter = strandObject.AddComponent<MeshFilter>();
+                var strands = meshes[1] = new Mesh { vertices = new[] { new Vector3(0, .005f, 0), new Vector3(.002f, .006f, .001f) }, normals = new[] { Vector3.right, Vector3.right } };
+                strands.SetIndices(new[] { 0, 1 }, MeshTopology.Lines, 0);
+                filter.sharedMesh = strands;
+                var binding = strandObject.AddComponent<GroomSurfaceBinding>();
+                binding.face = skin; binding.strands = filter;
+                binding.Bind();
+                Assert.That(binding.BoundVertices, Is.EqualTo(2));
+                var before = new Vector3[2];
+                for (int i = 0; i < 2; i++) before[i] = strandObject.transform.TransformPoint(strands.vertices[i]);
+                var delta = new Vector3(0, 0, .01f);
+                bone.position += delta;
+                binding.UpdateNow();
+                var vertices = filter.sharedMesh.vertices;
+                for (int i = 0; i < 2; i++)
+                    Assert.That(Vector3.Distance(strandObject.transform.TransformPoint(vertices[i]), before[i] + delta), Is.LessThan(1e-5f), "vertex " + i);
+                binding.Release();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                foreach (var m in meshes) if (m) Object.DestroyImmediate(m);
+            }
+        }
+
         // Two skin triangles on two bones; one strand rooted over the first with its tip over the second. Moving the
         // second bone drags the tip with per-point binding; rigid strands keep the whole strand on the root's triangle.
         [Test]

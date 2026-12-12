@@ -53,7 +53,7 @@ namespace MetaHuman.Groom
             source = strands.sharedMesh;
             if (!source.isReadable) throw new InvalidOperationException("The strand mesh must be readable.");
             faceBake = new Mesh { name = "MetaHuman face bake (groom surface binding)", hideFlags = HideFlags.DontSave };
-            face.BakeMesh(faceBake);
+            face.BakeMesh(faceBake, true);
             faceBake.GetVertices(faceVertices);
             var faceMesh = face.sharedMesh;
             int skin = 0;
@@ -177,7 +177,7 @@ namespace MetaHuman.Groom
         public void UpdateNow()
         {
             if (!attachments.IsCreated) throw new InvalidOperationException("Call Bind() first.");
-            face.BakeMesh(faceBake);
+            face.BakeMesh(faceBake, true);
             Read(faceBake, ref ownVertices);
             Follow(ownVertices);
         }
@@ -207,7 +207,7 @@ namespace MetaHuman.Groom
             }
             if (sharedBake.frame != Time.frameCount)
             {
-                face.BakeMesh(sharedBake.mesh);
+                face.BakeMesh(sharedBake.mesh, true);
                 Read(sharedBake.mesh, ref sharedBake.vertices);
                 sharedBake.frame = Time.frameCount;
             }

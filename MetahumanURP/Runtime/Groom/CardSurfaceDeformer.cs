@@ -65,7 +65,7 @@ namespace MetaHuman.Groom
             if (!anyActive) return;
             // One bake serves all active card groups. This is a CPU quality baseline,
             // not a GPU groom renderer or a zero-cost skin-weight approximation.
-            face.BakeMesh(faceBake);
+            face.BakeMesh(faceBake, true);
             faceBake.GetVertices(faceVertices);
             for (int i = 0; i < targets.Length; i++)
             {

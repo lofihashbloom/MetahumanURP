@@ -51,6 +51,42 @@ namespace MetaHuman.Tests
             }
         }
 
+        // CardSurfaceDeformer maps the baked face with face.transform.localToWorldMatrix, which holds the 1.1 scale: a bake
+        // that already carries it (BakeMesh without useScale) put the card 10 percent off even at rest.
+        [Test]
+        public void CardsLandOnTheSkinWhenTheCharacterIsScaled()
+        {
+            var root = new GameObject("scaled card fixture");
+            var patch = new Mesh { vertices = new[] { new Vector3(.09f, 0, -.01f), new Vector3(.11f, 0, -.01f), new Vector3(.11f, 0, .01f), new Vector3(.09f, 0, .01f) }, triangles = new[] { 0, 2, 1, 0, 3, 2 } };
+            patch.boneWeights = new[] { new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 }, new BoneWeight { weight0 = 1 } };
+            var card = new Mesh { vertices = new[] { Vector3.zero } };
+            var asset = ScriptableObject.CreateInstance<CardSurfaceAsset>();
+            try
+            {
+                root.transform.localScale = Vector3.one * 1.1f;
+                var bone = new GameObject("bone").transform; bone.SetParent(root.transform, false);
+                var skinObject = new GameObject("skin"); skinObject.transform.SetParent(root.transform, false);
+                var face = skinObject.AddComponent<SkinnedMeshRenderer>();
+                patch.bindposes = new[] { bone.worldToLocalMatrix * skinObject.transform.localToWorldMatrix };
+                face.sharedMesh = patch; face.bones = new[] { bone }; face.rootBone = bone;
+                asset.faceMesh = patch; asset.fittedMesh = card;
+                asset.attachments = new[] { new CardSurfaceAsset.Attachment { a = 0, b = 2, c = 1, barycentric = Vector3.one / 3, normalSign = 1, normal = Vector3.forward, tangent = Vector3.right, tangentSign = 1 } };
+                var cardObject = new GameObject("card"); cardObject.transform.SetParent(root.transform, false);
+                var filter = cardObject.AddComponent<MeshFilter>(); filter.sharedMesh = card;
+                var deformer = root.AddComponent<CardSurfaceDeformer>();
+                deformer.face = face; deformer.targets = new[] { new CardSurfaceDeformer.Target { binding = asset, filter = filter } };
+                deformer.UpdateNow();
+                var expected = skinObject.transform.TransformPoint((patch.vertices[0] + patch.vertices[2] + patch.vertices[1]) / 3);
+                Assert.That(Vector3.Distance(cardObject.transform.TransformPoint(filter.sharedMesh.vertices[0]), expected), Is.LessThan(1e-5f));
+                deformer.Release();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root); UnityEngine.Object.DestroyImmediate(asset);
+                UnityEngine.Object.DestroyImmediate(patch); UnityEngine.Object.DestroyImmediate(card);
+            }
+        }
+
         [Test]
         public void SurfaceProjectionHandlesTriangleInteriorEdgesAndRejectsEmptyGeometry()
         {
