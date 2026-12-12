@@ -9,6 +9,8 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MetaHuman.Tests")]
+
 namespace MetaHuman.Editor
 {
     public static class MetaHumanImporter
@@ -86,6 +88,17 @@ namespace MetaHuman.Editor
                 ?? (section < model.slots.Length ? model.slots[section] : null);
         }
 
+        static bool HasStorageSize(TextureStorageRecord storage) => storage != null && storage.width > 0 && storage.height > 0;
+
+        /// <summary>Longest source edge: the manifest's storage size, else the size read from the file, else 4096. JsonUtility gives a record without a <c>storage</c> key a zeroed storage object, so a null check alone is not enough.</summary>
+        internal static int TextureDimension(TextureStorageRecord storage, int sourceWidth, int sourceHeight)
+        {
+            if (HasStorageSize(storage)) return Mathf.Max(storage.width, storage.height);
+            return sourceWidth > 0 && sourceHeight > 0 ? Mathf.Max(sourceWidth, sourceHeight) : 4096;
+        }
+
+        internal static int SizeLimit(int dimension) => Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(32, dimension)), 32, 16384);
+
         public static GameObject Import(string manifestPath)
         {
             if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
@@ -133,8 +146,10 @@ namespace MetaHuman.Editor
                 importer.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 importer.sRGBTexture = !normal && t.srgb;
                 importer.flipGreenChannel = normal && !t.flipGreen;
-                int dimension = t.storage != null ? Mathf.Max(t.storage.width, t.storage.height) : 4096;
-                importer.maxTextureSize = Mathf.Clamp(Mathf.NextPowerOfTwo(Mathf.Max(32, dimension)), 32, 16384);
+                int sourceWidth = 0, sourceHeight = 0;
+                if (!HasStorageSize(t.storage)) importer.GetSourceTextureWidthAndHeight(out sourceWidth, out sourceHeight);
+                int dimension = TextureDimension(t.storage, sourceWidth, sourceHeight);
+                importer.maxTextureSize = SizeLimit(dimension);
                 if (dimension > importer.maxTextureSize)
                     report.warnings.Add("Source texture exceeds the importer size limit: " + path + " (" + dimension + " pixels).");
                 importer.textureCompression = TextureImporterCompression.Uncompressed;

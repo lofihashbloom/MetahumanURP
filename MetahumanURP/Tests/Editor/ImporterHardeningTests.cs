@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using MetaHuman.Editor;
 using MetaHuman.Editor.Groom;
 using MetaHuman.Rendering;
 using NUnit.Framework;
@@ -69,6 +70,17 @@ namespace MetaHuman.Tests
                 Assert.Throws<InvalidDataException>(() => HairReceiverShadowFieldImporter.Load(WriteField(4, file: "sub\\key.f32"), "key"));
             }
             finally { File.Delete(Path.Combine(Path.GetDirectoryName(directory), Path.GetFileName(directory) + "-outside.f32")); }
+        }
+
+        [Test]
+        public void TextureWithoutStorageKeepsItsSourceSize()
+        {
+            var manifest = JsonUtility.FromJson<InterchangeManifest>("{\"textures\":[{\"file\":\"a.png\"},{\"file\":\"b.png\",\"storage\":{\"width\":2048,\"height\":1024}}]}");
+            var plain = manifest.textures[0]; var stored = manifest.textures[1];
+            Assert.That(MetaHumanImporter.SizeLimit(MetaHumanImporter.TextureDimension(plain.storage, 512, 512)), Is.EqualTo(512), "size read from the 512 px source");
+            Assert.That(MetaHumanImporter.TextureDimension(plain.storage, 0, 0), Is.EqualTo(4096), "unknown size");
+            Assert.That(MetaHumanImporter.TextureDimension(new TextureStorageRecord(), 512, 512), Is.EqualTo(512), "zeroed storage");
+            Assert.That(MetaHumanImporter.SizeLimit(MetaHumanImporter.TextureDimension(stored.storage, 512, 512)), Is.EqualTo(2048), "storage wins");
         }
 
         [Test]
